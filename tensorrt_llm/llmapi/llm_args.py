@@ -6581,6 +6581,15 @@ class RemoteNixlTransportConfig(StrictBaseModel):
         "Seconds one batch of page transfers of a remote level may take before "
         "the level fails, e.g. on a donor that died. At most 1e6.")
 
+    num_workers: Optional[PositiveInt] = Field(
+        default=None,
+        le=64,
+        status="prototype",
+        description=
+        "Optional worker thread count passed to the remote level's NIXL "
+        "transfer agent (`backend_params['num_workers']`). None keeps NIXL's "
+        "default (1).")
+
 
 class RemoteFabricTransportConfig(StrictBaseModel):
     """Remote cache transport over CUDA fabric memory.
@@ -6682,6 +6691,52 @@ class RemoteLevelConfig(StrictBaseModel):
         "publish while their own servers start, so this bounds the job's "
         "startup skew per wait, not in total. At most 1e6.")
 
+    io_threads: NonNegativeInt = Field(
+        default=0,
+        le=256,
+        status="prototype",
+        description=
+        "Worker threads for asynchronous host-concluded (NIXL) remote cache "
+        "I/O (0 to 256). 0 keeps NIXL transfers synchronous on the caller "
+        "thread; values > 0 run a per-manager background worker pool with "
+        "reads prioritized ahead of required writes and write-through. Only "
+        "supported with the `nixl` transport.")
+
+    keep_copy_after_restore: bool = Field(
+        default=False,
+        status="prototype",
+        description=
+        "Keep a committed page's remote copy after restoring it, so its next "
+        "eviction back to the remote level reuses the slot without writing.")
+
+    write_through: bool = Field(
+        default=False,
+        status="prototype",
+        description=
+        "Copy pages evicted GPU -> host to free remote slots in the "
+        "background, behind restores and required writes. Requires the `nixl` "
+        "transport and `io_threads > 0`; logs a warning and disables itself "
+        "if there is no host cache tier right above this remote level.")
+
+    protected_copy_fraction: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        status="prototype",
+        description=
+        "Share of this remote level's slots (0 to 1) that retained copies "
+        "(from `keep_copy_after_restore` or `write_through`) may hold ahead "
+        "of pages whose only copy is in the remote level.")
+
+    staging_buffer_size: NonNegativeInt = Field(
+        default=0,
+        status="prototype",
+        description=
+        "Pinned host staging buffer size in bytes for remote page transfers. "
+        "0 uses the default (64 MiB). Larger sizes let more asynchronous NIXL "
+        "batches stay in flight concurrently without stalling on staging "
+        "reclamation.")
+
 
 class RemoteCacheConfig(StrictBaseModel):
     """KV cache manager v2 remote cache level in host memory that other ranks donate.
@@ -6722,6 +6777,16 @@ class RemoteCacheConfig(StrictBaseModel):
         if self.donor is None and self.level is None:
             raise ValueError(
                 "remote_cache_config needs a `donor`, a `level`, or both")
+        if self.level is not None:
+            if self.level.io_threads > 0 and self.transport.kind != "nixl":
+                raise ValueError(
+                    "remote_cache_config.level.io_threads > 0 is only "
+                    "supported with the `nixl` transport")
+            if self.level.write_through and (self.transport.kind != "nixl"
+                                             or self.level.io_threads == 0):
+                raise ValueError(
+                    "remote_cache_config.level.write_through requires the "
+                    "`nixl` transport with `io_threads > 0`")
         return self
 
 

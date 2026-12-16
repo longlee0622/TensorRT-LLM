@@ -7318,6 +7318,22 @@
           "description": "With it, the rank waits until these donors have reported and fails at once if they cannot cover the claims, instead of after a claim wait.",
           "status": "prototype"
         },
+        "io_threads": {
+          "default": 0,
+          "description": "Worker threads for asynchronous host-concluded (NIXL) remote cache I/O (0 to 256). 0 keeps NIXL transfers synchronous on the caller thread; values > 0 run a per-manager background worker pool with reads prioritized ahead of required writes and write-through. Only supported with the `nixl` transport.",
+          "maximum": 256,
+          "minimum": 0,
+          "status": "prototype",
+          "title": "Io Threads",
+          "type": "integer"
+        },
+        "keep_copy_after_restore": {
+          "default": false,
+          "description": "Keep a committed page's remote copy after restoring it, so its next eviction back to the remote level reuses the slot without writing.",
+          "status": "prototype",
+          "title": "Keep Copy After Restore",
+          "type": "boolean"
+        },
         "pool_ratio": {
           "anyOf": [
             {
@@ -7337,12 +7353,36 @@
           "status": "prototype",
           "title": "Pool Ratio"
         },
+        "protected_copy_fraction": {
+          "default": 1.0,
+          "description": "Share of this remote level's slots (0 to 1) that retained copies (from `keep_copy_after_restore` or `write_through`) may hold ahead of pages whose only copy is in the remote level.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "status": "prototype",
+          "title": "Protected Copy Fraction",
+          "type": "number"
+        },
         "size": {
           "description": "Bytes of the level. Pages are stored as the cold tiers store them: byte copies, or encoded by a lossy cold-page codec (kv_cache_compression_config) when one is set. It takes the disk level's place, so it cannot be combined with `disk_cache_size`.",
           "exclusiveMinimum": 0,
           "status": "prototype",
           "title": "Size",
           "type": "integer"
+        },
+        "staging_buffer_size": {
+          "default": 0,
+          "description": "Pinned host staging buffer size in bytes for remote page transfers. 0 uses the default (64 MiB). Larger sizes let more asynchronous NIXL batches stay in flight concurrently without stalling on staging reclamation.",
+          "minimum": 0,
+          "status": "prototype",
+          "title": "Staging Buffer Size",
+          "type": "integer"
+        },
+        "write_through": {
+          "default": false,
+          "description": "Copy pages evicted GPU -> host to free remote slots in the background, behind restores and required writes. Requires the `nixl` transport and `io_threads > 0`; logs a warning and disables itself if there is no host cache tier right above this remote level.",
+          "status": "prototype",
+          "title": "Write Through",
+          "type": "boolean"
         }
       },
       "required": [
@@ -7362,6 +7402,22 @@
           "status": "prototype",
           "title": "Kind",
           "type": "string"
+        },
+        "num_workers": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 64,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional worker thread count passed to the remote level's NIXL transfer agent (`backend_params['num_workers']`). None keeps NIXL's default (1).",
+          "status": "prototype",
+          "title": "Num Workers"
         },
         "transfer_timeout_s": {
           "default": 30.0,

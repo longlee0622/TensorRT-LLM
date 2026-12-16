@@ -10246,6 +10246,8 @@ class KVCacheManagerV2(BaseResourceManager):
         agent_backend_params = (
             nixl_ucx_backend_params(resolve_ucx_devices(transport.ucx_devices)) if nixl else {}
         )
+        if nixl and transport.num_workers is not None:
+            agent_backend_params["num_workers"] = str(transport.num_workers)
         if remote_config.donor is not None and self._remote_donor is None:
             # This rank's memory joins the pool before its own cache exists: clients wait for donors.
             self._remote_donor = start_donation(
@@ -10281,11 +10283,19 @@ class KVCacheManagerV2(BaseResourceManager):
                         else RemoteTransferConfig().timeout_ms,
                         backend_params=agent_backend_params,
                     ),
+                    num_io_threads=level.io_threads,
+                    keep_copy_after_restore=level.keep_copy_after_restore,
+                    write_through=level.write_through,
+                    protected_copy_fraction=level.protected_copy_fraction,
+                    staging_buffer_bytes=level.staging_buffer_size,
                 )
             )
             logger.info(
                 f"KV cache manager v2 remote cache quota set to "
-                f"{level.size / (1 << 30):.2f}GiB via {remote_dir} ({transport.kind})"
+                f"{level.size / (1 << 30):.2f}GiB via {remote_dir} ({transport.kind}, "
+                f"io_threads={level.io_threads}, write_through={level.write_through}, "
+                f"keep_copy_after_restore={level.keep_copy_after_restore}, "
+                f"staging_buffer_size={level.staging_buffer_size})"
             )
 
     def _report_unstarted_donation(self, error: BaseException) -> None:

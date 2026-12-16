@@ -164,6 +164,33 @@ struct RemoteCacheTierConfig
     //! How the pages move.
     RemoteTransferConfig transfer;
 
+    //! Upper bound of numIoThreads, matching DiskCacheTierConfig::kMaxIoThreads.
+    static constexpr int kMaxIoThreads = 256;
+
+    //! Worker threads for asynchronous host-concluded (NIXL) remote I/O, 0 to kMaxIoThreads. Per-manager: 0 keeps
+    //! NIXL transfers synchronous on the caller thread; >0 runs a background worker pool ordered behind the caller's
+    //! CUDA stream. Only valid with RemoteTransport::kNixl (fabric copies are already stream-ordered). When multiple
+    //! remote levels are configured, all of them must use the same numIoThreads value.
+    int numIoThreads = 0;
+
+    //! Keep a committed page's remote copy after a restore, so its next eviction to this remote tier writes nothing.
+    bool keepCopyAfterRestore = false;
+
+    //! Also copy pages evicted GPU -> host to this remote tier in the background, into free remote slots only and
+    //! behind restores and required writes. Requires RemoteTransport::kNixl and numIoThreads > 0; like
+    //! DiskCacheTierConfig::writeThrough, logs a warning and disables itself if there is no HOST_MEM tier immediately
+    //! above this remote tier.
+    bool writeThrough = false;
+
+    //! Share of this tier's slots, 0 to 1, that retained copies (from keepCopyAfterRestore or writeThrough) may hold
+    //! ahead of pages whose only copy is in this remote tier. Mirrors DiskCacheTierConfig::protectedCopyFraction.
+    float protectedCopyFraction = 1.0F;
+
+    //! Requested pinned page staging buffer size in bytes for remote transfers. 0 uses StorageManager's default
+    //! (64 MiB). Larger values allow more concurrent asynchronous NIXL batches to stay in flight without stalling on
+    //! staging reclamation.
+    size_t stagingBufferBytes = 0;
+
     [[nodiscard]] CacheTier tier() const noexcept
     {
         return CacheTier::REMOTE;
